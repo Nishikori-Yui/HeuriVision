@@ -1,0 +1,18 @@
+name: Synthetic validation
+benchmark: synthetic
+dataset: {size: 8}
+agent: builtin
+providers:
+  - kind: mock
+mode: agentic
+islands: 3
+population: 3
+generations: 5
+concurrency: 2
+migration_interval: 2
+crossover: true
+objectives: {score: max, source_bytes: min}
+budget: {tokens: 480, agent_tokens: 160, cost: 0, seconds: 60, evaluations: 20, candidates: 20}
+limits: {worker: subprocess, cpus: 1, memory_mb: 256, seconds: 5}
+seed: 42
+storage: artifacts
