@@ -7,6 +7,7 @@ import uvicorn
 
 from .benchmark import registry
 from .config import load
+from .preflight import inspect_local
 from .provider import providers
 from .scheduler import reevaluate, run
 from .store import Store, ranked, validate
@@ -21,6 +22,14 @@ def show(value):
 @app.command("validate")
 def check(path: Path):
     show(validate(load(path)).model_dump(mode="json"))
+
+
+@app.command()
+def doctor(path: Path):
+    result = inspect_local(load(path))
+    show(result)
+    if not result["ready"]:
+        raise typer.Exit(1)
 
 
 @app.command("providers")
@@ -123,8 +132,22 @@ def rollback(id: str, cid: str):
 
 
 @app.command()
-def evaluate(id: str, cid: str, final: bool = False):
-    show(asyncio.run(reevaluate(Store(), id, cid, "test" if final else "dev")))
+def evaluate(
+    id: str,
+    cid: str,
+    final: bool = False,
+    stage: str | None = typer.Option(None, help="development, selection or final"),
+):
+    selected = stage or ("final" if final else "development")
+    splits = {"development": "dev", "selection": "selection", "final": "test"}
+    if selected not in splits:
+        raise typer.BadParameter("Choose development, selection or final")
+    show(asyncio.run(reevaluate(Store(), id, cid, splits[selected])))
+
+
+@app.command()
+def experiments(id: str):
+    show(list(Store().get(id).get("research_experiments", {}).values()))
 
 
 @app.command()

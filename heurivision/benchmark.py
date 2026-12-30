@@ -21,7 +21,10 @@ class Synthetic:
         size = dataset.get("size", 8)
         if type(size) is not int or not 1 <= size <= 1000:
             raise ValueError("Synthetic size must be 1..1000")
-        start = seed + (10000 if split == "test" else 0)
+        offsets = {"dev": 0, "selection": 10000, "test": 20000}
+        if split not in offsets:
+            raise ValueError("Unknown benchmark split")
+        start = seed + offsets[split]
         values = list(range(start, start + size))
         return values, values.copy()
 

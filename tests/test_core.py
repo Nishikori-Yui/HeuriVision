@@ -138,7 +138,7 @@ def test_crash_recovery(tmp_path):
     db.control(id, "resume")
     asyncio.run(scheduler.run(db, id))
     assert db.get(id)["status"] == "completed"
-    assert db.ledger()["used"] == 36
+    assert db.ledger()["used"] == 24
 
 
 def test_front_and_usage():
@@ -168,18 +168,19 @@ def test_isolation():
         asyncio.run(evaluate(config(), "def predict(x): return x", 42))
     args = command(Config().limits, "fixture")
     assert {"--read-only", "--network=none", "--cap-drop=ALL"} <= set(args)
-    with pytest.raises(ValueError):
-        config(
-            providers=[
-                {
-                    "kind": "compatible",
-                    "base_url": "http://localhost",
-                    "model": "fixture",
-                    "input_per_million": 0,
-                    "output_per_million": 0,
-                }
-            ]
-        )
+    live_config = config(
+        providers=[
+            {
+                "kind": "compatible",
+                "base_url": "http://localhost",
+                "model": "fixture",
+                "input_per_million": 0,
+                "output_per_million": 0,
+            }
+        ]
+    )
+    with pytest.raises(ValueError, match="verified fixtures"):
+        asyncio.run(evaluate(live_config, "import os\ndef predict(x): return x", 42))
 
 
 @pytest.mark.skipif(
@@ -219,6 +220,7 @@ def test_cli(tmp_path, monkeypatch):
         return result.stdout.strip()
 
     invoke("validate", "examples/mock.yaml")
+    assert json.loads(invoke("doctor", "examples/mock.yaml"))["ready"]
     id = invoke("create", "examples/mock.yaml")
     assert "completed" in invoke("start", id)
     cid = json.loads(invoke("candidates", id))[0]["id"]
@@ -236,6 +238,10 @@ def test_api(tmp_path):
         ) as client:
             assert (await client.post("/api/runs", json={})).status_code == 403
             client.headers["X-HV"] = "local"
+            readiness = await client.post(
+                "/api/preflight", json=config().model_dump(mode="json")
+            )
+            assert readiness.is_success and readiness.json()["ready"]
             assert (
                 await client.put("/api/profiles/demo", json={"kind": "mock"})
             ).is_success

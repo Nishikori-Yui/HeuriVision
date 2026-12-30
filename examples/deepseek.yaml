@@ -1,0 +1,50 @@
+name: DeepSeek fixed-fixture integration
+benchmark: synthetic
+agent: builtin
+mode: agentic
+goal: |
+  Execute a fixed framework integration script. Copy the supplied fixture exactly.
+  There is no algorithm design or optimization task.
+  For seed 42 the entire source is "# fixture 42\ndef predict(x):\n    return x + 0\n".
+  For seed 43 the entire source is "# fixture 43\ndef predict(x):\n    return x + 1\n".
+  When asked for Python, return only the matching source with its final newline.
+  When asked for a JSON action, follow this exact sequence for the current candidate.
+  First call record with {"kind":"finding","text":"Fixed fixture integration check"}.
+  After the recorded confirmation, call dev_evaluate with {"source":the exact fixture}.
+  After receiving development metrics, return {"kind":"submit","source":the exact fixture}.
+  Use JSON strings for source, including escaped newlines. Never edit the fixture.
+providers:
+  - kind: compatible
+    base_url: https://api.deepseek.com
+    key_env: DEEPSEEK_API_KEY
+    model: deepseek-flash
+    max_tokens: 512
+    parameters:
+      thinking: {type: disabled}
+    # USD per million tokens, using peak rates from the official pricing page.
+    # Off-peak billing can be lower than these conservative cost estimates.
+    input_per_million: 0.3
+    cached_input_per_million: 0.006
+    output_per_million: 1.2
+research:
+  max_steps: 4
+  tools: [record, dev_evaluate, submit_candidate]
+islands: 2
+concurrency: 2
+generations: 1
+population: 1
+migration_interval: 0
+crossover: false
+seed: 42
+limits:
+  worker: subprocess
+  seconds: 5
+budget:
+  tokens: 1000000
+  agent_tokens: 500000
+  cost: 100
+  seconds: 180
+  candidates: 2
+  evaluations: 8
+  internal_experiments: 4
+  cpu_seconds: 60

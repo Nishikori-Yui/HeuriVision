@@ -1,0 +1,55 @@
+name: OpenAI fixed synthetic acceptance
+benchmark: synthetic
+dataset: {size: 8}
+goal: Run the deterministic HeuriVision framework acceptance sequence.
+agent: fixed
+mode: agentic
+providers:
+  - kind: responses
+    base_url: https://api.openai.com/v1
+    key_env: OPENAI_API_KEY
+    model: gpt-6.1-sol
+    wire_api: responses
+    requires_openai_auth: true
+    max_tokens: 2048
+    parameters: {reasoning_effort: none}
+    input_per_million: 10
+    output_per_million: 100
+research:
+  max_steps: 9
+  tools:
+    - memory_search
+    - workspace_read
+    - workspace_write
+    - dev_evaluate
+    - experiment_results
+    - record
+    - artifact_store
+    - submit_candidate
+  required_tools:
+    - memory_search
+    - workspace_read
+    - workspace_write
+    - dev_evaluate
+    - experiment_results
+    - record
+    - artifact_store
+limits: {worker: subprocess, seconds: 10}
+islands: 1
+concurrency: 1
+generations: 1
+population: 1
+migration_interval: 0
+crossover: false
+objectives: {score: max, source_bytes: min}
+budget:
+  tokens: 2000000
+  agent_tokens: 1000000
+  cost: 100
+  seconds: 1200
+  candidates: 1
+  evaluations: 2
+  internal_experiments: 1
+  cpu_seconds: 60
+seed: 42
+storage: artifacts

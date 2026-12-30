@@ -1,0 +1,42 @@
+name: Dual loop synthetic validation
+benchmark: synthetic
+dataset: {size: 8}
+goal: Validate the Agent tool and experiment lifecycle with deterministic fixtures.
+agent: builtin
+providers:
+  - kind: mock
+mode: agentic
+research:
+  max_steps: 2
+  memory_capacity: 16
+  memory_sharing: migration
+evaluation:
+  development:
+    split: dev
+    limits: {worker: subprocess, cpus: 1, memory_mb: 256, seconds: 5}
+  selection:
+    split: selection
+    limits: {worker: subprocess, cpus: 1, memory_mb: 256, seconds: 5}
+  final:
+    split: test
+    limits: {worker: subprocess, cpus: 1, memory_mb: 256, seconds: 5}
+islands: 2
+population: 2
+generations: 2
+concurrency: 1
+migration_interval: 1
+objectives: {score: max, source_bytes: min}
+budget:
+  tokens: 240
+  agent_tokens: 120
+  cost: 0
+  seconds: 60
+  evaluations: 8
+  candidates: 4
+  internal_experiments: 8
+  cpu_seconds: 120
+  scopes:
+    research_loop: {tokens: 60, internal_experiments: 2}
+limits: {worker: subprocess, cpus: 1, memory_mb: 256, seconds: 5}
+seed: 42
+storage: artifacts

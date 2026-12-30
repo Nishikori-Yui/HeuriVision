@@ -12,7 +12,8 @@ Launch uv run hv serve. See /openapi.json for request schemas. Paths below are r
 | POST | /runs/{id}/{action} | start, pause, resume or cancel |
 | GET | /runs/{id}/diff?a=A&b=B | JSON string with unified diff |
 | GET | /runs/{id}/export | ZIP, optionally filtered with cid |
-| POST | /runs/{id}/evaluate/{cid} | Independent report, optionally final=true |
+| GET | /runs/{id}/research | Internal development experiment records |
+| POST | /runs/{id}/evaluate/{cid} | Independent report with stage=development, selection or final |
 
 Start and resume enqueue background execution. Poll the detail endpoint for completion. A missing record returns 404, invalid state returns 409 and schema errors return 422.
 

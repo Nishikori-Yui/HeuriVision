@@ -7,6 +7,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .benchmark import registry
 from .config import Config, Provider
+from .preflight import inspect_local
 from .scheduler import reevaluate, run
 from .store import Store, ranked
 
@@ -68,6 +69,10 @@ def create_app(store=None):
     def create(cfg: Config):
         return {"id": db.create(cfg)}
 
+    @app.post("/api/preflight")
+    def preflight(cfg: Config):
+        return inspect_local(cfg)
+
     @app.get("/api/runs/{id}")
     def detail(id: str):
         return ranked(db.get(id))
@@ -86,6 +91,10 @@ def create_app(store=None):
     def diff(id: str, a: str, b: str):
         return db.diff(id, a, b)
 
+    @app.get("/api/runs/{id}/research")
+    def research(id: str):
+        return list(db.get(id).get("research_experiments", {}).values())
+
     @app.get("/api/runs/{id}/export")
     def export(id: str, cid: str | None = None):
         return Response(
@@ -95,8 +104,14 @@ def create_app(store=None):
         )
 
     @app.post("/api/runs/{id}/evaluate/{cid}")
-    async def evaluate(id: str, cid: str, final: bool = False):
-        return await reevaluate(db, id, cid, "test" if final else "dev")
+    async def evaluate(
+        id: str, cid: str, final: bool = False, stage: str | None = None
+    ):
+        selected = stage or ("final" if final else "development")
+        splits = {"development": "dev", "selection": "selection", "final": "test"}
+        if selected not in splits:
+            raise ValueError("Choose development, selection or final")
+        return await reevaluate(db, id, cid, splits[selected])
 
     static = Path(__file__).resolve().parents[1] / "web" / "dist"
     if static.is_dir():

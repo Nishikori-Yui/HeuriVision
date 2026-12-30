@@ -344,7 +344,7 @@ function App() {
         kind === "New experiment"
           ? catalog.defaults
           : {
-              kind: "compatible",
+              kind: "responses",
               base_url: "",
               model: "",
               key_env: null,
@@ -361,6 +361,9 @@ function App() {
     try {
       const data = JSON.parse(draft);
       if (modal === "New experiment") {
+        const checks = await api("preflight", "POST", data);
+        if (!checks.ready)
+          throw Error(checks.problems.join("; ") || "Local preflight failed");
         const result = await api("runs", "POST", data);
         select(result.id);
       } else {
@@ -556,7 +559,8 @@ function App() {
                   if (modal === "New experiment") {
                     const config = JSON.parse(draft);
                     config.providers = [profile];
-                    config.limits.worker = "docker";
+                    config.limits.worker =
+                      profile.kind === "mock" ? "subprocess" : "docker";
                     edit(JSON.stringify(config, null, 2));
                   } else {
                     label(key);

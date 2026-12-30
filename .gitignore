@@ -4,6 +4,7 @@ __pycache__/
 .ruff_cache/
 .hv/
 .env*
+auth.json
 node_modules/
 dist/
 *.egg-info/

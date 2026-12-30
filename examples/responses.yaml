@@ -1,0 +1,25 @@
+name: Local Responses API configuration
+benchmark: synthetic
+providers:
+  - kind: responses
+    base_url: http://127.0.0.1:8000/v1
+    model: replace-with-served-name
+    wire_api: responses
+    max_tokens: 2048
+    parameters:
+      stream: true
+      reasoning_effort: medium
+    input_per_million: 0
+    output_per_million: 0
+limits:
+  worker: docker
+  image: heurivision-worker:local
+islands: 1
+concurrency: 1
+generations: 1
+budget:
+  tokens: 8192
+  agent_tokens: 8192
+  cost: 0
+  candidates: 1
+  evaluations: 2

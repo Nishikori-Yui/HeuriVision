@@ -14,7 +14,7 @@ from pathlib import Path
 from .agent import runtimes
 from .benchmark import registry
 from .config import Config
-from .evaluator import STATS
+from .evaluator import STATS, worker_registry
 from .evolution import front, key
 from .provider import providers
 
@@ -22,10 +22,21 @@ ACTIVE = {"queued", "running"}
 
 
 def validate(cfg):
+    stages = (
+        cfg.evaluation.development,
+        cfg.evaluation.selection,
+        cfg.evaluation.final,
+    )
+    if any(
+        (stage.limits or cfg.limits).worker not in worker_registry() for stage in stages
+    ):
+        raise ValueError("Unknown worker backend")
     if any(p.kind not in providers for p in cfg.providers):
         raise ValueError("Unknown provider")
     if cfg.benchmark not in registry() or cfg.agent not in runtimes():
         raise ValueError("Unknown benchmark or agent")
+    if cfg.research.max_steps > 1 and not hasattr(runtimes()[cfg.agent](), "restore"):
+        raise ValueError("Multi-step research requires a persistent Agent adapter")
     benchmark = registry()[cfg.benchmark]()
     if (cfg.objectives.keys() | cfg.constraints.keys()) - (benchmark.metrics | STATS):
         raise ValueError("Unknown objective")
@@ -102,7 +113,35 @@ class Store:
         row = db.execute("select data from runs where id=?", (id,)).fetchone()
         if not row:
             raise KeyError(id)
-        return json.loads(row[0])
+        state = json.loads(row[0])
+        usage = state.setdefault("usage", {})
+        for field, default in {
+            "input": 0,
+            "output": 0,
+            "cached": 0,
+            "reasoning": 0,
+            "cost": 0.0,
+            "internal_experiments": 0,
+            "cpu_seconds": 0.0,
+            "cpu_reserved": 0.0,
+            "gpu_seconds": 0.0,
+            "gpu_reserved": 0.0,
+            "scopes": {},
+            "requests": [],
+        }.items():
+            usage.setdefault(field, default)
+        for field in (
+            "research_experiments",
+            "research_artifacts",
+            "evaluation_jobs",
+            "stopped_jobs",
+        ):
+            state.setdefault(field, {})
+        for slot in state["islands"]:
+            slot.setdefault("memory", [])
+            slot.setdefault("session", {})
+            slot.setdefault("tokens", 0)
+        return state
 
     @contextmanager
     def edit(self, id):
@@ -118,7 +157,20 @@ class Store:
         validate(cfg)
         id = uuid.uuid4().hex[:12]
         slots = [
-            dict(id=i, generation=0, population=[], history=[], tokens=0, worker=None)
+            dict(
+                id=i,
+                generation=0,
+                population=[],
+                history=[],
+                memory=[],
+                session={},
+                tokens=0,
+                cost=0.0,
+                evaluations=0,
+                cpu_seconds=0.0,
+                gpu_seconds=0.0,
+                worker=None,
+            )
             for i in range(cfg.islands)
         ]
         state = dict(
@@ -133,6 +185,7 @@ class Store:
             started=None,
             seconds=0,
             reports=[],
+            research_experiments={},
             pending={},
             usage=dict(
                 tokens=0,
@@ -143,6 +196,11 @@ class Store:
                 cost=0.0,
                 candidates=0,
                 evaluations=0,
+                internal_experiments=0,
+                cpu_seconds=0.0,
+                cpu_reserved=0.0,
+                scopes={},
+                requests=[],
             ),
         )
         with self.transaction() as db:
@@ -176,6 +234,15 @@ class Store:
             if action == "resume":
                 with self.lock(id):
                     pass
+            if action == "cancel" and s["status"] not in ACTIVE:
+                from .budget import clock_stop
+
+                for job in s["pending"].values():
+                    clock_stop(s, job["island"], job["id"])
+                    s["islands"][job["island"]]["worker"] = None
+                    s["islands"][job["island"]]["session"]["lifecycle"] = "terminated"
+                    s["stopped_jobs"][job["id"]] = job
+                s["pending"].clear()
             transition(s, rules[action][1])
 
     @contextmanager
@@ -199,6 +266,8 @@ class Store:
                 if s["config"]["mode"] == "agentic"
                 else []
             )
+            slot["memory"] = candidate.get("research_memory", []).copy()
+            slot["session"] = candidate.get("session", {}).copy()
             if s["config"]["mode"] == "agentic":
                 workspace = self.directory(s) / "sessions" / str(slot["id"])
                 workspace.mkdir(parents=True, exist_ok=True)
@@ -236,4 +305,47 @@ class Store:
                     raise ValueError("Digest mismatch")
                 archive.writestr(item["id"] + "/candidate.py", source)
                 archive.writestr(item["id"] + "/output.json", raw)
+            experiments = state.get("research_experiments", {}).values()
+            for experiment in experiments:
+                if cid and experiment.get("candidate_id") != cid:
+                    continue
+                prefix = "research/" + experiment["id"] + "/"
+                archive.writestr(
+                    prefix + "experiment.json", json.dumps(experiment, indent=2)
+                )
+                for field in ("source", "artifact"):
+                    relative = experiment.get(field)
+                    if not relative:
+                        continue
+                    path = (self.directory(state) / relative).resolve()
+                    if self.directory(state).resolve() not in path.parents:
+                        raise ValueError(
+                            "Research artifact escapes the experiment directory"
+                        )
+                    raw = path.read_bytes()
+                    if field == "source" and digest(raw) != experiment["source_sha256"]:
+                        raise ValueError("Research source digest mismatch")
+                    if (
+                        field == "artifact"
+                        and experiment.get("artifact_sha256")
+                        and digest(raw) != experiment["artifact_sha256"]
+                    ):
+                        raise ValueError("Research artifact digest mismatch")
+                    archive.writestr(
+                        prefix
+                        + ("candidate.py" if field == "source" else "output.json"),
+                        raw,
+                    )
+            for item in state.get("research_artifacts", {}).values():
+                if cid and item.get("candidate_id") != cid:
+                    continue
+                path = (self.directory(state) / item["path"]).resolve()
+                if self.directory(state).resolve() not in path.parents:
+                    raise ValueError("Artifact escapes the experiment directory")
+                raw = path.read_bytes()
+                if digest(raw) != item["sha256"]:
+                    raise ValueError("Artifact digest mismatch")
+                archive.writestr(
+                    "research-artifacts/" + item["id"] + "/" + item["name"], raw
+                )
         return buf.getvalue()

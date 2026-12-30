@@ -50,9 +50,17 @@ def advance(state, cfg):
         and len(slots) > 1
     ):
         elites = [s["population"][:1] for s in slots]
+        memories = [s.get("memory", []) for s in slots]
         for i, elite in enumerate(elites):
             if elite:
                 insert(state, cfg, (i + 1) % len(slots), elite[0])
+            if cfg.research.memory_sharing == "migration":
+                destination = (i + 1) % len(slots)
+                from .agent import merge_memory
+
+                slots[destination]["memory"] = merge_memory(
+                    [memories[destination], memories[i]], cfg.research.memory_capacity
+                )
         state["logs"].append(f"Generation {generation}: ring migration")
 
 
