@@ -2,6 +2,8 @@
 
 A local framework for managing non-neural vision program discovery. Python 3.12, asyncio, SQLite, FastAPI, React and TypeScript. No GPU dependency. The only bundled task is an integer fixture. Creating an experiment stores its validated snapshot. Starting it is a separate action.
 
+Licensed under the [MIT License](LICENSE).
+
 ## Quick start
 
 From the repository root on macOS or Linux with uv installed:
